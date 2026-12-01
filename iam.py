@@ -52,3 +52,50 @@ def new_hires(employees, accounts):
         if e["status"] == "active"
         and e["emp_id"] not in existing_ids
     ]
+def check_password(password, login, policy):
+    errors = []
+
+    if len(password) < policy["min_length"]:
+        errors.append("LENGTH")
+
+    classes = sum([
+        any(c.islower() for c in password),
+        any(c.isupper() for c in password),
+        any(c.isdigit() for c in password),
+        any(not c.isalnum() for c in password)
+    ])
+
+    if classes < policy["min_classes"]:
+        errors.append("CLASSES")
+
+    surname = login.split(".")[-1].rstrip(string.digits)
+
+    if len(surname) >= 3 and surname.lower() in password.lower():
+        errors.append("LOGIN")
+
+    if password.lower() in COMMON_PASSWORDS:
+        errors.append("COMMON")
+
+    return errors
+
+
+def generate_password(policy):
+    length = max(policy["min_length"], 12)
+
+    groups = [
+        string.ascii_lowercase,
+        string.ascii_uppercase,
+        string.digits,
+        string.punctuation
+    ]
+
+    chars = [secrets.choice(group) for group in groups]
+
+    alphabet = "".join(groups)
+
+    for _ in range(length - 4):
+        chars.append(secrets.choice(alphabet))
+
+    secrets.SystemRandom().shuffle(chars)
+
+    return "".join(chars)

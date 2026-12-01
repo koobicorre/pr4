@@ -99,3 +99,74 @@ def generate_password(policy):
     secrets.SystemRandom().shuffle(chars)
 
     return "".join(chars)
+def effective_permissions(position, roles):
+    permissions = set()
+
+    for role in roles["positions"][position]:
+        permissions.update(roles["roles"][role])
+
+    return sorted(permissions)
+
+
+def write_role_matrix(roles, path="role_matrix.csv"):
+    import csv
+
+    permissions = sorted({
+        permission
+        for role in roles["roles"].values()
+        for permission in role
+    })
+
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["position"] + permissions)
+
+        for position in roles["positions"]:
+            rights = effective_permissions(position, roles)
+
+            writer.writerow(
+                [position] +
+                ["+" if p in rights else "" for p in permissions]
+            )
+
+
+def create_account(emp, accounts, grants, roles, policy):
+    existing = {a["login"] for a in accounts}
+
+    login = make_login(emp["fullname"], existing)
+    password = generate_password(policy)
+
+    accounts.append({
+        "login": login,
+        "emp_id": emp["emp_id"],
+        "created": today().isoformat(),
+        "last_login": "",
+        "disabled_at": ""
+    })
+
+    for permission in effective_permissions(emp["position"], roles):
+        grants.append({
+            "login": login,
+            "permission": permission
+        })
+
+    log_action("create", login,
+               f"{emp['fullname']}, {emp['position']}")
+
+    return login, password
+if __name__ == "__main__":
+    cfg, roles = load_json("config.json"), load_json("roles.json")
+    employees, accounts, grants = (
+        read_csv("hr.csv"),
+        read_csv("accounts.csv"),
+        read_csv("grants.csv"),
+    )
+
+    write_role_matrix(roles)
+
+    for emp in new_hires(employees, accounts):
+        login, pw = create_account(emp, accounts, grants, roles, cfg["password_policy"])
+        print(f"{emp['emp_id']} {emp['fullname']:<25} {login:<16} {pw}")
+
+    write_csv("accounts.csv", accounts)
+    write_csv("grants.csv", grants)
